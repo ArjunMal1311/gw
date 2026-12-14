@@ -1,0 +1,62 @@
+# OpenAI and OpenAI-compatible APIs (Groq, Cerebras, Mistral, OpenRouter, NVIDIA…).
+# Use --name and --base-url for the others, for example:
+#   gw service add openai --name groq --base-url https://api.groq.com/openai
+#
+# Paths are forwarded as-is, so the base URL is everything BEFORE the "/v1/..." part.
+base_url: https://api.openai.com
+
+auth:
+  type: bearer
+
+resource:
+  from: body_json
+  pointer: /model
+
+# Limits differ per vendor and plan, so none are set. Example:
+#   default: {requests_per_minute: 30, requests_per_day: 1000}
+limits: {}
+
+errors:
+  - status: [401, 403]
+    reason: auth_dead
+    scope: key
+
+  - status: [400]
+    body_regex: "invalid api key|invalid_api_key"
+    reason: auth_dead
+    scope: key
+
+  # No money left: nothing on this key will work.
+  - status: [429]
+    body_regex: "insufficient_quota|insufficient balance|recharge"
+    reason: quota_exhausted
+    scope: key
+    cooldown_seconds: 3600
+
+  - status: [429]
+    body_regex: "per day|\\btpd\\b|\\brpd\\b|daily|token_quota_exceeded|quota_exceeded"
+    reason: quota_exhausted
+    scope: key_resource
+    cooldown_seconds: 3600
+
+  - status: [429]
+    reason: rate_limit
+    scope: key_resource
+    retry_after_regex: "(?:retry in|try again in) (\\d+(?:\\.\\d+)?)s"
+
+  - status: [404]
+    body_regex: "model_not_found|does not exist|model .* not found|unknown model"
+    reason: not_found
+    scope: key_resource
+
+  - status: [500, 502, 503, 504]
+    reason: high_demand
+    scope: key_resource
+
+usage:
+  - {unit: input_tokens, body_pointer: /usage/prompt_tokens}
+  - {unit: output_tokens, body_pointer: /usage/completion_tokens}
+  - {unit: total_tokens, body_pointer: /usage/total_tokens}
+
+idempotent: true
+timeout_seconds: 120

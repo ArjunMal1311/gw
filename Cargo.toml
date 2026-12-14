@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["crates/gw-core", "crates/gw-server"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+description = "A local gateway that pools API keys for any HTTP API and rests the ones that hit limits"
+readme = "README.md"
+keywords = ["api-keys", "gateway", "proxy", "rate-limit", "gemini"]
+categories = ["command-line-utilities", "web-programming::http-server"]

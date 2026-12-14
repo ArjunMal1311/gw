@@ -1,0 +1,86 @@
+# Google Gemini (AI Studio keys).
+#
+# IMPORTANT: Google applies rate limits per PROJECT, not per key. Several keys from one
+# project share one quota, so add keys that come from different projects.
+base_url: https://generativelanguage.googleapis.com
+
+auth:
+  type: header
+  name: x-goog-api-key
+
+# The model is part of the URL: /v1beta/models/<model>:generateContent
+resource:
+  from: path
+  regex: "models/([^/:]+)"
+
+# Free-tier numbers copied from the Python service's config/models.yaml. Check them
+# against your AI Studio rate-limit page; gemini-2.5-flash-lite was a placeholder there.
+limits:
+  default: {requests_per_minute: 5, requests_per_day: 20}
+  resources:
+    gemini-3.5-flash-lite: {requests_per_minute: 15, requests_per_day: 500}
+    gemini-3.1-flash-lite: {requests_per_minute: 15, requests_per_day: 500}
+
+# Daily quotas reset at midnight Pacific time.
+daily_reset:
+  time: "00:00"
+  timezone: America/Los_Angeles
+
+# Ported from the Python classifier. First match wins.
+errors:
+  # A 403 on an uploaded file is not a dead key: must come before the auth rule.
+  - status: [403]
+    body_regex: "permission to access the file|file .*may not exist"
+    reason: unknown
+    scope: key_resource
+
+  - status: [400, 401, 403]
+    body_regex: "permission_denied|unrestricted keys?|api key not valid|api_key_invalid|unauthenticated|service account"
+    reason: auth_dead
+    scope: key
+
+  # "limit 0": this model is not available on this key (for example a paid-only model on a
+  # free key). Google words it as a per-region limit even when other models on the same
+  # project work (seen 2026-12-13: gemini-2.5-flash refused, gemini-3.5-flash fine), so
+  # only this model is rested, never the whole key.
+  - status: [429]
+    body_regex: "quota_limit_value.{0,4}0\\D|limit: 0\\b"
+    reason: quota_exhausted
+    scope: key_resource
+    cooldown_seconds: 3600
+
+  - status: [429]
+    body_regex: "perday|per day|per_day"
+    reason: quota_exhausted
+    scope: key_resource
+    cooldown_seconds: 3600
+
+  # A project-wide per-minute limit rests the key for every model.
+  - status: [429]
+    body_regex: "perregion|for a region|quota metric 'api requests'"
+    reason: rate_limit
+    scope: key
+    retry_after_regex: "(?:retrydelay\\W+|retry in )(\\d+(?:\\.\\d+)?)s"
+
+  - status: [429]
+    reason: rate_limit
+    scope: key_resource
+    retry_after_regex: "(?:retrydelay\\W+|retry in )(\\d+(?:\\.\\d+)?)s"
+
+  # This key's project cannot see the model; other keys might.
+  - status: [404]
+    body_regex: "models/\\S+ is not found|no longer available|model.{0,60}not found"
+    reason: not_found
+    scope: key_resource
+
+  - status: [500, 502, 503, 504]
+    reason: high_demand
+    scope: key_resource
+
+usage:
+  - {unit: input_tokens, body_pointer: /usageMetadata/promptTokenCount}
+  - {unit: output_tokens, body_pointer: /usageMetadata/candidatesTokenCount}
+  - {unit: total_tokens, body_pointer: /usageMetadata/totalTokenCount}
+
+idempotent: true
+timeout_seconds: 120

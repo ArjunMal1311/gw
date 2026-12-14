@@ -1,0 +1,66 @@
+# ElevenLabs. Error codes taken from their published error pages; not yet confirmed
+# against a live key.
+base_url: https://api.elevenlabs.io
+
+auth:
+  type: header
+  name: xi-api-key
+
+resource:
+  from: body_json
+  pointer: /model_id
+
+# ElevenLabs limits concurrency and monthly credits, neither of which gw enforces yet,
+# so no request limits are set. Add `default: {requests_per_minute: N}` if you want one.
+limits: {}
+
+errors:
+  # Out of credits. Must come before the plain 401 rule.
+  - status: [400, 401, 402, 429]
+    body_regex: "quota_exceeded|insufficient_credits"
+    reason: quota_exhausted
+    scope: key
+    cooldown_seconds: 3600
+
+  - status: [402]
+    reason: quota_exhausted
+    scope: key
+    cooldown_seconds: 3600
+
+  - status: [401]
+    reason: auth_dead
+    scope: key
+
+  # Too many requests in flight: clears within seconds, so only a short rest.
+  - status: [429]
+    body_regex: "concurrent_limit_exceeded|too_many_concurrent_requests"
+    reason: rate_limit
+    scope: key
+    cooldown_seconds: 2
+
+  - status: [429]
+    body_regex: "system_busy"
+    reason: high_demand
+    scope: key_resource
+    cooldown_seconds: 5
+
+  - status: [429]
+    reason: rate_limit
+    scope: key
+
+  - status: [404]
+    body_regex: "model_not_found"
+    reason: not_found
+    scope: key_resource
+
+  - status: [500, 502, 503, 504]
+    reason: high_demand
+    scope: key_resource
+
+# The documented header name differs between versions, so both are tried.
+usage:
+  - {unit: characters, headers: [character-cost, x-character-count]}
+
+# Repeating a generation is billed again.
+idempotent: false
+timeout_seconds: 120

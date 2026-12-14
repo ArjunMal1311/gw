@@ -1,0 +1,52 @@
+# Apify (api.apify.com). One key per Apify account; a free account has $5 of credit a month.
+#
+# Runs are jobs: the call that starts a run picks a key, and polling the run and
+# downloading its dataset must use the SAME key (another account cannot see the run).
+# Send back the `x-gw-key-id` header from the start call as a request header on the
+# follow-up calls, and gw uses that key.
+#
+# The base URL is everything before "/v2/...".
+base_url: https://api.apify.com
+
+auth:
+  type: bearer
+
+# The actor is the resource: /v2/acts/<user~actor>/runs
+resource:
+  from: path
+  regex: "/acts/([^/]+)"
+
+# Apify's API limits are generous; credit is the real limit, and it is per account.
+limits: {}
+
+# Out of credit is monthly, not daily. gw rests a key at most an hour at a time, so a
+# key that is out of credit is tried about once an hour until its month resets (the
+# refused start costs nothing).
+errors:
+  - status: [401]
+    reason: auth_dead
+    scope: key
+
+  - status: [402, 403]
+    body_regex: "(?i)usage|credit|limit|not-enough|paid"
+    reason: quota_exhausted
+    scope: key
+    cooldown_seconds: 3600
+
+  - status: [403]
+    reason: auth_dead
+    scope: key
+
+  - status: [429]
+    reason: rate_limit
+    scope: key
+    retry_after_regex: "(\\d+) ?s"
+
+  - status: [500, 502, 503, 504]
+    reason: high_demand
+    scope: key
+
+# Starting a run is not safe to repeat (it would start a second, paid run).
+idempotent: false
+# Downloading a big dataset can take a while.
+timeout_seconds: 300
